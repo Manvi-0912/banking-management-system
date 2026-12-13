@@ -1,31 +1,29 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
 import api from "../api";
+
+const IN_TYPES = ["deposit", "transfer_in"];
+const LABEL = { deposit: "Deposit", withdraw: "Withdrawal", transfer_in: "Transfer received", transfer_out: "Transfer sent" };
 
 export default function Dashboard() {
   const [account, setAccount] = useState(null);
-  const [transactions, setTransactions] = useState([]);
+  const [txs, setTxs] = useState([]);
+  const [action, setAction] = useState("");
   const [amount, setAmount] = useState("");
   const [toAccount, setToAccount] = useState("");
-  const [transferAmount, setTransferAmount] = useState("");
-  const [message, setMessage] = useState("");
-  const [isError, setIsError] = useState(false);
-  const navigate = useNavigate();
-
-  const logout = () => {
-    localStorage.removeItem("token");
-    navigate("/login");
-  };
+  const [msg, setMsg] = useState({ text: "", error: false });
 
   const load = async () => {
     try {
       const res = await api.get("/accounts/");
       const acc = res.data[0];
       setAccount(acc);
-      const tx = await api.get(`/transactions/account/${acc.id}`);
-      setTransactions(tx.data);
+      const t = await api.get(`/transactions/account/${acc.id}`);
+      setTxs(t.data);
     } catch (err) {
-      if (err.response?.status === 401 || err.response?.status === 403) logout();
+      if ([401, 403].includes(err.response?.status)) {
+        localStorage.removeItem("token");
+        window.location.href = "/login";
+      }
     }
   };
 
@@ -33,88 +31,91 @@ export default function Dashboard() {
     load();
   }, []);
 
-  const run = async (request, success) => {
-    setMessage("");
+  const submit = async (e) => {
+    e.preventDefault();
     try {
-      await request();
-      setIsError(false);
-      setMessage(success);
+      const value = Number(amount);
+      if (action === "send") {
+        await api.post("/transactions/transfer", { from_account_id: account.id, to_account_number: toAccount, amount: value });
+      } else {
+        const path = action === "add" ? "/transactions/deposit" : "/transactions/withdraw";
+        await api.post(path, { account_id: account.id, amount: value });
+      }
+      setMsg({ text: "Done", error: false });
       setAmount("");
       setToAccount("");
-      setTransferAmount("");
+      setAction("");
       await load();
     } catch (err) {
-      const detail = err.response?.data?.detail;
-      setIsError(true);
-      setMessage(typeof detail === "string" ? detail : "Something went wrong");
+      const d = err.response?.data?.detail;
+      setMsg({ text: typeof d === "string" ? d : "Something went wrong", error: true });
     }
   };
 
-  const deposit = () =>
-    run(() => api.post("/transactions/deposit", { account_id: account.id, amount: Number(amount) }), "Deposit successful");
+  if (!account) return <p className="muted">Loading...</p>;
 
-  const withdraw = () =>
-    run(() => api.post("/transactions/withdraw", { account_id: account.id, amount: Number(amount) }), "Withdrawal successful");
-
-  const transfer = (e) => {
-    e.preventDefault();
-    run(
-      () => api.post("/transactions/transfer", {
-        from_account_id: account.id,
-        to_account_number: toAccount,
-        amount: Number(transferAmount),
-      }),
-      "Transfer successful"
-    );
-  };
-
-  if (!account) return <div className="card"><p>Loading...</p></div>;
+  const moneyIn = txs.filter((t) => IN_TYPES.includes(t.type)).reduce((s, t) => s + t.amount, 0);
+  const moneyOut = txs.filter((t) => !IN_TYPES.includes(t.type)).reduce((s, t) => s + t.amount, 0);
+  const total = moneyIn + moneyOut;
+  const inPct = total ? (moneyIn / total) * 100 : 0;
+  const donut = total ? `conic-gradient(var(--green) 0 ${inPct}%, var(--red) ${inPct}% 100%)` : "var(--line)";
 
   return (
-    <div className="card wide">
-      <div className="topbar">
-        <h2>BankApp</h2>
-        <button className="link" onClick={logout}>Logout</button>
-      </div>
-
-      <div className="balance-box">
-        <div className="small">{account.type} account &nbsp; {account.account_number}</div>
+    <div className="grid">
+      <div className="panel">
+        <div className="muted">Welcome to your dashboard</div>
         <div className="balance">Rs. {account.balance.toFixed(2)}</div>
-        <div className="small">Status: {account.status}</div>
+        <div className="muted">{account.type} account · {account.account_number}</div>
+        <div className="muted">Status: {account.status}</div>
       </div>
 
-      {message && <p className={isError ? "error" : "success"}>{message}</p>}
-
-      <h3>Deposit / Withdraw</h3>
-      <div className="row">
-        <input type="number" min="0" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        <button className="primary" onClick={deposit}>Deposit</button>
-        <button className="secondary" onClick={withdraw}>Withdraw</button>
+      <div className="panel">
+        <h3>Quick actions</h3>
+        <div className="qa">
+          <button className={"send" + (action === "send" ? " on" : "")} onClick={() => setAction("send")}>Send</button>
+          <button className={"add" + (action === "add" ? " on" : "")} onClick={() => setAction("add")}>Add money</button>
+          <button className={"wd" + (action === "wd" ? " on" : "")} onClick={() => setAction("wd")}>Withdraw</button>
+        </div>
+        {action && (
+          <form className="actionform" onSubmit={submit}>
+            {action === "send" && (
+              <input placeholder="To account number" value={toAccount} onChange={(e) => setToAccount(e.target.value)} required />
+            )}
+            <input type="number" min="1" step="any" placeholder="Amount" value={amount} onChange={(e) => setAmount(e.target.value)} required />
+            <button className="primary" type="submit">Confirm</button>
+          </form>
+        )}
+        {msg.text && <p className={msg.error ? "error" : "success"}>{msg.text}</p>}
       </div>
 
-      <h3>Transfer funds</h3>
-      <form className="row" onSubmit={transfer}>
-        <input placeholder="To account number" value={toAccount} onChange={(e) => setToAccount(e.target.value)} required />
-        <input type="number" min="0" placeholder="Amount" value={transferAmount} onChange={(e) => setTransferAmount(e.target.value)} required />
-        <button type="submit" className="primary">Transfer</button>
-      </form>
+      <div className="panel">
+        <h3>Money flow</h3>
+        <div className="donut" style={{ background: donut }}>
+          <div>{total ? `${Math.round(inPct)}% in` : "No data"}</div>
+        </div>
+        <div className="legend">
+          <span style={{ color: "var(--green)" }}>In: {moneyIn.toFixed(2)}</span>
+          <span style={{ color: "var(--red)" }}>Out: {moneyOut.toFixed(2)}</span>
+        </div>
+      </div>
 
-      <h3>Recent transactions</h3>
-      <table>
-        <thead>
-          <tr><th>Date</th><th>Type</th><th>Amount</th></tr>
-        </thead>
-        <tbody>
-          {transactions.length === 0 && <tr><td colSpan="3">No transactions yet</td></tr>}
-          {transactions.map((t) => (
-            <tr key={t.id}>
-              <td>{t.timestamp.slice(0, 16).replace("T", " ")}</td>
-              <td>{t.type}</td>
-              <td>{t.amount}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="panel span3">
+        <h3>Recent transactions</h3>
+        {txs.length === 0 && <p className="muted">No transactions yet</p>}
+        {txs.slice(0, 6).map((t) => {
+          const isIn = IN_TYPES.includes(t.type);
+          return (
+            <div className="tx" key={t.id}>
+              <div className={"ico " + (isIn ? "in" : "out")}>{isIn ? "↓" : "↑"}</div>
+              <div className="grow">
+                <div>{LABEL[t.type]}</div>
+                <div className="muted">{t.timestamp.slice(0, 16).replace("T", " ")}</div>
+              </div>
+              <div className={"amt " + (isIn ? "in" : "out")}>{isIn ? "+" : "-"} Rs. {t.amount.toFixed(2)}</div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
