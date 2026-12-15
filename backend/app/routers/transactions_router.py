@@ -5,19 +5,30 @@ from sqlalchemy.orm import Session
 
 from .. import models, schemas, auth
 from ..database import get_db
+from ..utils.fraud import compute_risk, FLAG_THRESHOLD
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
 
 
-def get_owned_account(db: Session, account_id: int, user: models.User, allow_frozen: bool = False):
+def get_owned_account(db: Session, account_id: int, user: models.User):
     account = db.query(models.Account).filter(models.Account.id == account_id).first()
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
     if account.user_id != user.id:
         raise HTTPException(status_code=403, detail="Not your account")
-    if account.status == "frozen" and not allow_frozen:
+    if account.status == "frozen":
         raise HTTPException(status_code=403, detail="Account is frozen")
     return account
+
+
+def record(db: Session, account: models.Account, tx_type: str, amount: float):
+    score, reasons = compute_risk(db, account.id, amount)
+    txn = models.Transaction(account_id=account.id, type=tx_type, amount=amount, risk_score=score)
+    db.add(txn)
+    db.flush()
+    if score >= FLAG_THRESHOLD:
+        db.add(models.FraudFlag(transaction_id=txn.id, reason="; ".join(reasons)))
+    return txn
 
 
 @router.post("/deposit", response_model=schemas.TransactionOut)
@@ -29,9 +40,8 @@ def deposit(
     if data.amount <= 0:
         raise HTTPException(status_code=400, detail="Amount must be positive")
     account = get_owned_account(db, data.account_id, current_user)
+    txn = record(db, account, "deposit", data.amount)
     account.balance += data.amount
-    txn = models.Transaction(account_id=account.id, type="deposit", amount=data.amount)
-    db.add(txn)
     db.commit()
     db.refresh(txn)
     return txn
@@ -48,9 +58,8 @@ def withdraw(
     account = get_owned_account(db, data.account_id, current_user)
     if account.balance < data.amount:
         raise HTTPException(status_code=400, detail="Insufficient balance")
+    txn = record(db, account, "withdraw", data.amount)
     account.balance -= data.amount
-    txn = models.Transaction(account_id=account.id, type="withdraw", amount=data.amount)
-    db.add(txn)
     db.commit()
     db.refresh(txn)
     return txn
@@ -77,11 +86,10 @@ def transfer(
     if source.balance < data.amount:
         raise HTTPException(status_code=400, detail="Insufficient balance")
 
+    txn_out = record(db, source, "transfer_out", data.amount)
     source.balance -= data.amount
     dest.balance += data.amount
-    txn_out = models.Transaction(account_id=source.id, type="transfer_out", amount=data.amount)
-    txn_in = models.Transaction(account_id=dest.id, type="transfer_in", amount=data.amount)
-    db.add_all([txn_out, txn_in])
+    db.add(models.Transaction(account_id=dest.id, type="transfer_in", amount=data.amount))
     db.commit()
     db.refresh(txn_out)
     return txn_out

@@ -50,3 +50,7 @@ th,td{text-align:left;padding:11px 8px;border-bottom:1px solid var(--line)}
 th{color:var(--muted);font-weight:500}
 .toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
 @media(max-width:900px){.grid{grid-template-columns:1fr}.nav{flex-wrap:wrap}.links{order:3;width:100%;justify-content:center}}
+.badge{padding:4px 10px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.badge.high{background:rgba(239,68,68,.15);color:var(--red)}
+.badge.med{background:rgba(234,179,8,.15);color:var(--yellow)}
+.primary.small{padding:7px 12px;font-size:13px}

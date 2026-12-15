@@ -3,6 +3,7 @@ import Login from "./pages/Login";
 import Layout from "./components/Layout";
 import Dashboard from "./pages/Dashboard";
 import History from "./pages/History";
+import FraudAlerts from "./pages/FraudAlerts";
 
 function Protected({ children }) {
   return localStorage.getItem("token") ? children : <Navigate to="/login" />;
@@ -17,6 +18,7 @@ export default function App() {
         <Route element={<Protected><Layout /></Protected>}>
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/history" element={<History />} />
+          <Route path="/fraud" element={<FraudAlerts />} />
         </Route>
       </Routes>
     </BrowserRouter>

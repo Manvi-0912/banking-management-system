@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from .database import Base, engine
 from . import models
-from .routers import auth_router, accounts_router, transactions_router
+from .routers import auth_router, accounts_router, transactions_router, fraud_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -19,6 +19,7 @@ app.add_middleware(
 app.include_router(auth_router.router)
 app.include_router(accounts_router.router)
 app.include_router(transactions_router.router)
+app.include_router(fraud_router.router)
 
 
 @app.get("/")
