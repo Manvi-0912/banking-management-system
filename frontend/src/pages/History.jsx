@@ -29,6 +29,34 @@ export default function History() {
       .catch(() => {});
   }, [accountId, type]);
 
+  const downloadStatement = () => {
+    const acc = accounts.find((a) => a.id === accountId);
+    const esc = (v) => `"${String(v).replace(/"/g, '""')}"`;
+    const lines = [
+      ["BankApp account statement"],
+      ["Account number", acc ? acc.account_number : ""],
+      ["Account type", acc ? acc.type : ""],
+      ["Current balance (Rs.)", acc ? Number(acc.balance).toFixed(2) : ""],
+      ["Generated on", new Date().toLocaleString()],
+      [],
+      ["Date", "Type", "Amount (Rs.)"],
+      ...txs.map((t) => [
+        t.timestamp.slice(0, 16).replace("T", " "),
+        LABEL[t.type] || t.type,
+        Number(t.amount).toFixed(2),
+      ]),
+    ];
+    const csv = "\uFEFF" + lines.map((r) => r.map(esc).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `statement_${acc ? acc.account_number : "account"}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <div className="panel">
       <div className="toolbar">
@@ -56,6 +84,9 @@ export default function History() {
           <option value="transfer_in">Transfer received</option>
           <option value="transfer_out">Transfer sent</option>
         </select>
+        <button type="button" className="small" onClick={downloadStatement}>
+          Download statement (CSV)
+        </button>
       </div>
       <table>
         <thead>
