@@ -1,5 +1,5 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
-import { isStaff, getRole } from "../auth";
+import { isStaff, getRole, isAdmin } from "../auth";
 
 export default function Layout() {
   const navigate = useNavigate();
@@ -15,6 +15,7 @@ export default function Layout() {
           <NavLink to="/dashboard">Dashboard</NavLink>
           <NavLink to="/history">History</NavLink>
           {isStaff() && <NavLink to="/fraud">Fraud alerts</NavLink>}
+        {isAdmin() && <NavLink to="/admin">Admin</NavLink>}
         </nav>
         <span className="muted">{getRole()}</span>
         <button className="logout" onClick={logout}>Logout</button>

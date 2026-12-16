@@ -13,3 +13,7 @@ export function isStaff() {
   const role = getRole();
   return role === "employee" || role === "admin";
 }
+
+export function isAdmin() {
+  return getRole() === "admin";
+}
