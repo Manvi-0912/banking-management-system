@@ -7,9 +7,18 @@ export default function History() {
   const [txs, setTxs] = useState([]);
   const [type, setType] = useState("");
   const [accountId, setAccountId] = useState(null);
+  const [accounts, setAccounts] = useState([]);
 
   useEffect(() => {
-    api.get("/accounts/").then((r) => setAccountId(r.data[0].id)).catch(() => {});
+    api
+      .get("/accounts/")
+      .then((r) => {
+        setAccounts(r.data);
+        const saved = Number(localStorage.getItem("accountId"));
+        const found = r.data.find((a) => a.id === saved) || r.data[0];
+        setAccountId(found.id);
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -24,6 +33,22 @@ export default function History() {
     <div className="panel">
       <div className="toolbar">
         <h3 style={{ margin: 0 }}>Transaction history</h3>
+        {accounts.length > 1 && (
+          <select
+            value={accountId || ""}
+            onChange={(e) => {
+              const id = Number(e.target.value);
+              localStorage.setItem("accountId", id);
+              setAccountId(id);
+            }}
+          >
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.type} - {a.account_number}
+              </option>
+            ))}
+          </select>
+        )}
         <select value={type} onChange={(e) => setType(e.target.value)}>
           <option value="">All types</option>
           <option value="deposit">Deposit</option>

@@ -6,16 +6,22 @@ const LABEL = { deposit: "Deposit", withdraw: "Withdrawal", transfer_in: "Transf
 
 export default function Dashboard() {
   const [account, setAccount] = useState(null);
+  const [accounts, setAccounts] = useState([]);
+  const [selectedId, setSelectedId] = useState(null);
+  const [newType, setNewType] = useState("savings");
   const [txs, setTxs] = useState([]);
   const [action, setAction] = useState("");
   const [amount, setAmount] = useState("");
   const [toAccount, setToAccount] = useState("");
   const [msg, setMsg] = useState({ text: "", error: false });
 
-  const load = async () => {
+  const load = async (preferId) => {
     try {
       const res = await api.get("/accounts/");
-      const acc = res.data[0];
+      setAccounts(res.data);
+      const acc = res.data.find((a) => a.id === (preferId ?? selectedId ?? Number(localStorage.getItem("accountId")))) || res.data[0];
+      setSelectedId(acc.id);
+      localStorage.setItem("accountId", acc.id);
       setAccount(acc);
       const t = await api.get(`/transactions/account/${acc.id}`);
       setTxs(t.data);
@@ -52,6 +58,17 @@ export default function Dashboard() {
     }
   };
 
+  const openAccount = async () => {
+    try {
+      const res = await api.post("/accounts/", { type: newType });
+      setMsg({ text: "New account opened", error: false });
+      await load(res.data.id);
+    } catch (err) {
+      const d = err.response?.data?.detail;
+      setMsg({ text: typeof d === "string" ? d : "Could not open account", error: true });
+    }
+  };
+
   if (!account) return <p className="muted">Loading...</p>;
 
   const moneyIn = txs.filter((t) => IN_TYPES.includes(t.type)).reduce((s, t) => s + t.amount, 0);
@@ -67,6 +84,30 @@ export default function Dashboard() {
         <div className="balance">Rs. {account.balance.toFixed(2)}</div>
         <div className="muted">{account.type} account · {account.account_number}</div>
         <div className="muted">Status: {account.status}</div>
+        {accounts.length > 1 && (
+          <select
+            value={account.id}
+            onChange={(e) => {
+              setMsg({ text: "", error: false });
+              setAction("");
+              load(Number(e.target.value));
+            }}
+            style={{ marginTop: 12, width: "100%" }}
+          >
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.type} - {a.account_number}
+              </option>
+            ))}
+          </select>
+        )}
+        <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+          <select value={newType} onChange={(e) => setNewType(e.target.value)}>
+            <option value="savings">Savings</option>
+            <option value="current">Current</option>
+          </select>
+          <button type="button" className="small" onClick={openAccount}>Open new account</button>
+        </div>
       </div>
 
       <div className="panel">
